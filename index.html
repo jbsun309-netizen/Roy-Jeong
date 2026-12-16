@@ -296,7 +296,7 @@ function foundHTML(label,q,g){
    (g.c.length>1?`<div class="alt"><span style="align-self:center;color:var(--mute)">다른 후보:</span>${g.c.map((x,i)=>i===g.pick?'':`<button class="btn" type="button" data-q="${esc(q)}" data-pick="${i}">${esc(x.name===p.name?(x.region||x.name):x.name+(x.region?' · '+x.region.split(' ').slice(0,2).join(' '):''))}</button>`).join('')}</div>`:'')+'</div>';
 }
 const ROUTERS=['https://router.project-osrm.org/route/v1/driving/','https://routing.openstreetmap.de/routed-car/route/v1/driving/'];
-const KAKAO_NAVI_KEY='';
+const KAKAO_NAVI_KEY='2abe0d15fd62b09cf6641e3de1b4c11f';
 async function naviDrive(P){
   if(!KAKAO_NAVI_KEY)return null;
   const xy=p=>({x:String(p.lon),y:String(p.lat)});
