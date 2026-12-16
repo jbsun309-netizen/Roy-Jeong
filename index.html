@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>배차비 계산기</title>
-<meta name="claude:search" content="자기 차로 업체 일을 받아 이동하는 프리랜서를 위한 배차비(출장 이동비) 계산기. 거리, 연료(휘발유·경유·전기), 연비, 단가, 출발·도착 톨게이트별 통행료(왕복 ×2), 주행거리 × 30원으로 구한 차량 소모품비(타이어·엔진오일·브레이크)를 넣으면 청구할 금액과 항목별 내역이 바로 계산된다. 파란 도로 표지판 느낌의 화면에 큰 결과 숫자와 막대 내역이 있고, 견적 문구 복사 기능이 있고 PC 앱으로 설치할 수 있다. 출장비 계산기, 운송 견적 계산기와 비슷하다.">
+<meta name="claude:search" content="자기 차로 업체 일을 받아 이동하는 프리랜서를 위한 배차비(출장 이동비) 계산기. 거리, 연료(휘발유·경유·전기), 연비, 단가, 출발·도착 톨게이트를 넣으면 한국도로공사 요금표로 자동 계산되는 통행료(왕복 ×2, 경차 감면), 주행거리 × 30원으로 구한 차량 소모품비(타이어·엔진오일·브레이크)를 넣으면 청구할 금액과 항목별 내역이 바로 계산된다. 파란 도로 표지판 느낌의 화면에 큰 결과 숫자와 막대 내역이 있고, 견적 문구 복사 기능이 있고 PC 앱으로 설치할 수 있다. 출장비 계산기, 운송 견적 계산기와 비슷하다.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b4ea2">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -77,6 +77,9 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute);font-weight:500}
 .trow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,130px) 44px;gap:8px;align-items:end}
 .trow .cap{font-size:13px;color:var(--mute)}
 .trow .in input[type=text]{text-align:left}
+.tst{grid-column:1/-1;font-size:13px;color:var(--mute);margin-top:-2px}
+.tst.ok{color:var(--sign)}.tst.no{color:#c2410c}
+.cls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .del{width:44px;height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--field);color:var(--mute);font-size:20px;cursor:pointer}
 .del:hover{border-color:var(--acc);color:var(--acc)}.del:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .tsum{display:grid;gap:2px;margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:15px}
@@ -120,12 +123,15 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute);font-weight:500}
 
     <section class="panel">
       <h2>통행료 (고속도로 톨게이트)</h2>
+      <div class="seg cls" id="clsSeg" role="group" aria-label="차종"><button type="button" data-c="car">승용차 (1종)</button><button type="button" data-c="light">경차 (50% 감면)</button></div>
       <div class="tolls" id="tolls"></div>
+      <datalist id="tgList"></datalist>
       <div class="acts" style="margin-top:10px;align-items:center;justify-content:space-between">
         <button class="btn" id="addToll" type="button">+ 구간 추가</button>
         <label class="chk" for="tollRound"><input id="tollRound" type="checkbox"> 왕복 (× 2)</label>
       </div>
       <div class="tsum" id="tollSum"></div>
+      <p class="note" id="tollSrc">출발·도착 영업소를 넣으면 한국도로공사 요금표(2026.6.30 기준)로 편도 요금이 자동으로 들어갑니다. 요금표를 불러오는 중…</p>
     </section>
 
     <section class="panel">
@@ -169,7 +175,7 @@ const FUELS=[
   {id:'diesel',name:'경유',eff:14,price:1840,eu:'km/L',pu:'원/L',src:'전국 평균 유가 현황 적용 · 경유 1,840원/L (오피넷, 2026.12.8 기준)'},
   {id:'ev',name:'전기',eff:5,price:348,eu:'km/kWh',pu:'원/kWh',src:'환경부 공공 급속충전(100~200kW) 요금 적용 · 348원/kWh'}
 ];
-const DEF={pv:2,dist:42,extra:3,round:true,fuel:'gas',eff:12,price:1852,tolls:[{from:'서울TG',to:'평택TG',amt:2800}],tollRound:true};
+const DEF={pv:2,dist:42,extra:3,round:true,fuel:'gas',eff:12,price:1852,tolls:[{from:'서울',to:'평택',amt:4100,manual:false}],tollRound:true,cls:'car'};
 const COLORS={fuel:'#0b4ea2',cost:'#7a8aa3',dep:'#ff6a13'};
 const KEY='dispatchfee.v1';
 const $=id=>document.getElementById(id);
@@ -177,7 +183,7 @@ const won=n=>Math.round(n).toLocaleString('ko-KR')+'원';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const norm=o=>{const s=Object.assign({},DEF,o);delete s.memo;if(!Array.isArray(o&&o.tolls)){s.tolls=o&&Number(o.toll)===5600?DEF.tolls:o&&Number(o.toll)>0?[{from:'',to:'',amt:Number(o.toll)}]:o&&('toll' in o)?[{from:'',to:'',amt:0}]:DEF.tolls;if(o&&('toll' in o)&&Number(o.toll)!==5600)s.tollRound=false}s.tolls=s.tolls.map(t=>('from' in t)?{from:String(t.from||''),to:String(t.to||''),amt:t.amt}:String(t.name||'').startsWith('서울TG')?{from:'서울TG',to:'평택TG',amt:t.amt}:{from:String(t.name||''),to:'',amt:t.amt});delete s.toll;delete s.rnd;if(!FUELS.some(f=>f.id===s.fuel)){s.fuel='gas';s.eff=DEF.eff;s.price=DEF.price}return s};
+const norm=o=>{const s=Object.assign({},DEF,o);delete s.memo;if(!Array.isArray(o&&o.tolls)){s.tolls=o&&Number(o.toll)===5600?DEF.tolls:o&&Number(o.toll)>0?[{from:'',to:'',amt:Number(o.toll)}]:o&&('toll' in o)?[{from:'',to:'',amt:0}]:DEF.tolls;if(o&&('toll' in o)&&Number(o.toll)!==5600)s.tollRound=false}s.tolls=s.tolls.map(t=>('from' in t)?{from:String(t.from||''),to:String(t.to||''),amt:t.amt,manual:('manual' in t)?!!t.manual:!(t.from==='서울TG'&&t.to==='평택TG'&&Number(t.amt)===2800)}:String(t.name||'').startsWith('서울TG')?{from:'서울TG',to:'평택TG',amt:t.amt}:{from:String(t.name||''),to:'',amt:t.amt});delete s.toll;delete s.rnd;if(!FUELS.some(f=>f.id===s.fuel)){s.fuel='gas';s.eff=DEF.eff;s.price=DEF.price}return s};
 let st=norm(load(KEY,{}));
 if(st.pv!==2){const f=FUELS.find(x=>x.id===st.fuel);st.price=f.price;st.pv=2}
 const NUMS=['dist','extra','eff','price'];
@@ -186,7 +192,8 @@ const DEP=30;
 function fill(){
   NUMS.forEach(k=>$(k).value=st[k]);
   $('round').checked=!!st.round;$('tollRound').checked=!!st.tollRound;
-  renderTolls();
+  renderTolls();afterRenderTolls();
+  document.querySelectorAll('#clsSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===(st.cls||'car'))));
   $('fuelSeg').innerHTML=FUELS.map(f=>`<button type="button" data-f="${f.id}" aria-pressed="${f.id===st.fuel}">${f.name}</button>`).join('');
   const f=FUELS.find(x=>x.id===st.fuel);$('effU').textContent=f.eu;$('priceU').textContent=f.pu;
 }
@@ -226,29 +233,67 @@ function render(){
     `<li class="sum"><span></span><span>청구 합계</span><span class="v">${won(c.gross)}</span></li>`;
   store(KEY,st);
 }
-function renderTolls(){
-  $('tolls').innerHTML=st.tolls.map((t,i)=>`<div class="trow"><label for="tf${i}" style="display:grid;gap:4px"><span class="cap">출발 TG</span><div class="in"><input id="tf${i}" type="text" maxlength="20" data-i="${i}" data-f="from" placeholder="예: 판교TG" value="${esc(t.from)}"></div></label><label for="tt${i}" style="display:grid;gap:4px"><span class="cap">도착 TG</span><div class="in"><input id="tt${i}" type="text" maxlength="20" data-i="${i}" data-f="to" placeholder="예: 평택TG" value="${esc(t.to)}"></div></label><label for="ta${i}" class="amt" style="display:grid;gap:4px"><span class="cap">편도 요금</span><div class="in"><input id="ta${i}" type="number" inputmode="numeric" min="0" step="100" data-i="${i}" data-f="amt" value="${esc(t.amt)}"><span>원</span></div></label><button class="del" type="button" data-rm="${i}" aria-label="${i+1}번째 구간 삭제">×</button></div>`).join('')||'<p class="empty">통행료 없음. 고속도로를 타면 + 구간 추가를 누르세요.</p>';
+let TG=null;
+const tgNorm=v=>String(v||'').replace(/\s+/g,'').replace(/(톨게이트|요금소|영업소|TG|IC|나들목)$/i,'');
+function tgFind(v){if(!TG)return -1;const a=String(v||'').replace(/\s+/g,'');let i=TG.idx.get(a);if(i===undefined)i=TG.idx.get(tgNorm(a));return i===undefined?-1:i}
+function tgFare(a,b){const r=TG.m[a];const c=r.slice(2*b,2*b+2);return c==='--'?null:parseInt(c,36)*TG.unit}
+function tollLook(t){
+  if(!TG)return{st:'wait'};
+  if(!t.from||!t.to)return{st:'empty'};
+  const a=tgFind(t.from),b=tgFind(t.to);
+  if(a<0||b<0)return{st:'noname',which:a<0?t.from:t.to};
+  let f=tgFare(a,b);
+  if(f==null)return{st:'nofare',a:TG.n[a],b:TG.n[b]};
+  if(st.cls==='light')f=f/2;
+  return{st:'ok',fare:f,a:TG.n[a],b:TG.n[b]};
 }
+function tollStatus(i){
+  const t=st.tolls[i],el=$('ts'+i);if(!el)return;const r=tollLook(t);el.className='tst';
+  if(r.st==='ok'&&!t.manual){el.classList.add('ok');el.textContent=`자동: ${r.a} → ${r.b} ${won(r.fare)} (${st.cls==='light'?'경차':'승용차'}, 한국도로공사 요금표)`}
+  else if(r.st==='ok'&&t.manual){el.innerHTML=`직접 입력한 요금 · 요금표는 ${esc(won(r.fare))} <button class="btn" type="button" data-auto="${i}" style="min-height:32px;padding:0 10px;font-size:13px">요금표 금액 쓰기</button>`}
+  else if(r.st==='noname'){el.classList.add('no');el.textContent=`"${r.which}" 영업소를 요금표에서 찾지 못했습니다. 목록에서 고르거나 요금을 직접 넣어 주세요.`}
+  else if(r.st==='nofare'){el.classList.add('no');el.textContent=`${r.a} → ${r.b} 요금이 요금표에 없습니다. 요금을 직접 넣어 주세요.`}
+  else el.textContent='';
+}
+function tollAuto(i,force){
+  const t=st.tolls[i];if(force)t.manual=false;
+  const r=tollLook(t);if(r.st==='ok'&&!t.manual){t.amt=r.fare;const el=$('ta'+i);if(el)el.value=r.fare}
+  tollStatus(i);
+}
+function tollAll(force){st.tolls.forEach((t,i)=>tollAuto(i,force))}
+function renderTolls(){
+  $('tolls').innerHTML=st.tolls.map((t,i)=>`<div class="trow"><label for="tf${i}" style="display:grid;gap:4px"><span class="cap">출발 TG</span><div class="in"><input id="tf${i}" type="text" maxlength="20" data-i="${i}" data-f="from" list="tgList" autocomplete="off" placeholder="예: 서울" value="${esc(t.from)}"></div></label><label for="tt${i}" style="display:grid;gap:4px"><span class="cap">도착 TG</span><div class="in"><input id="tt${i}" type="text" maxlength="20" data-i="${i}" data-f="to" list="tgList" autocomplete="off" placeholder="예: 평택" value="${esc(t.to)}"></div></label><label for="ta${i}" class="amt" style="display:grid;gap:4px"><span class="cap">편도 요금</span><div class="in"><input id="ta${i}" type="number" inputmode="numeric" min="0" step="100" data-i="${i}" data-f="amt" value="${esc(t.amt)}"><span>원</span></div></label><button class="del" type="button" data-rm="${i}" aria-label="${i+1}번째 구간 삭제">×</button><div class="tst" id="ts${i}" aria-live="polite"></div></div>`).join('')||'<p class="empty">통행료 없음. 고속도로를 타면 + 구간 추가를 누르세요.</p>';
+}
+function afterRenderTolls(){st.tolls.forEach((t,i)=>tollStatus(i))}
 let tt;const toast=t=>{$('toast').textContent=t;clearTimeout(tt);tt=setTimeout(()=>$('toast').textContent='',2600)};
 
 NUMS.forEach(k=>$(k).addEventListener('input',e=>{st[k]=e.target.value;render()}));
 $('round').addEventListener('change',e=>{st.round=e.target.checked;render()});
 $('tollRound').addEventListener('change',e=>{st.tollRound=e.target.checked;render()});
-$('tolls').addEventListener('input',e=>{const el=e.target;if(!el.dataset.f)return;st.tolls[+el.dataset.i][el.dataset.f]=el.value;render()});
-$('tolls').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;st.tolls.splice(+b.dataset.rm,1);renderTolls();render()});
-$('addToll').addEventListener('click',()=>{st.tolls.push({from:'',to:'',amt:''});renderTolls();render();$('tf'+(st.tolls.length-1)).focus()});
+$('tolls').addEventListener('input',e=>{const el=e.target;if(!el.dataset.f)return;const i=+el.dataset.i,f=el.dataset.f;st.tolls[i][f]=el.value;
+  if(f==='amt'){const r=tollLook(st.tolls[i]);st.tolls[i].manual=!(r.st==='ok'&&Number(el.value)===r.fare);tollStatus(i)}else tollAuto(i,true);render()});
+$('clsSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.cls=b.dataset.c;document.querySelectorAll('#clsSeg button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));tollAll(false);render()});
+$('tolls').addEventListener('click',e=>{const au=e.target.closest('[data-auto]');if(au){tollAuto(+au.dataset.auto,true);render();return}const b=e.target.closest('[data-rm]');if(!b)return;st.tolls.splice(+b.dataset.rm,1);renderTolls();afterRenderTolls();render()});
+$('addToll').addEventListener('click',()=>{st.tolls.push({from:'',to:'',amt:'',manual:false});renderTolls();afterRenderTolls();render();$('tf'+(st.tolls.length-1)).focus()});
 $('fuelSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const f=FUELS.find(x=>x.id===b.dataset.f);st.fuel=f.id;st.eff=f.eff;st.price=f.price;fill();render()});
 $('reset').addEventListener('click',()=>{st=norm({});fill();render();toast('기본값으로 되돌렸습니다.')});
 $('copy').addEventListener('click',async()=>{
   const f=FUELS.find(x=>x.id===st.fuel);const c=calc(st);
   const lines=[`[배차비 견적]`,`· 주행거리: ${Math.round(c.km*10)/10}km${st.round?' (왕복)':''}`,`· 연료비(${f.name}): ${won(c.fuel)}`];
   st.tolls.filter(t=>Number(t.amt)>0).forEach(t=>lines.push(`· 통행료 ${[t.from,t.to].filter(Boolean).join(' → ')||'구간'}: ${won(t.amt)}`));
+  if(c.cost&&st.cls==='light')lines.push(`  (경차 50% 감면 요금)`);
   if(c.cost)lines.push(`· 통행료 총계: ${won(c.cost)}${st.tollRound?` (편도 ${won(c.tOne)} × 2 왕복)`:''}`);
   if(c.dep)lines.push(`· 차량 소모품비: ${Math.round(c.km*10)/10}km × ${won(c.perKm)} = ${won(c.dep)}`,`  (엔진오일 10원 + 타이어 15원 + 브레이크 5원, km당)`);
   lines.push(`합계: ${won(c.gross)}`);
   try{await navigator.clipboard.writeText(lines.join('\n'));toast('견적 문구를 복사했습니다. 문자나 카톡에 붙여넣으세요.')}catch(e){toast('복사가 막혀 있습니다. 화면의 내역을 직접 옮겨 주세요.')}
 });
 fill();render();
+fetch('tolls.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+  TG={n:d.n,m:d.m,unit:d.unit,idx:new Map()};d.n.forEach((n,i)=>TG.idx.set(n,i));
+  $('tgList').innerHTML=d.n.filter(n=>n!=='개방식').map(n=>`<option value="${esc(n)}">`).join('');
+  $('tollSrc').textContent='출발·도착 영업소를 넣으면 한국도로공사 요금표(2026.6.30 기준, 공공데이터포털)로 편도 요금이 자동으로 들어갑니다. 영업소 이름은 "TG" 없이 넣어도 됩니다. 요금표에 없는 구간이나 할인은 요금을 직접 고쳐 주세요.';
+  tollAll(false);render();
+}).catch(()=>{$('tollSrc').textContent='요금표를 불러오지 못했습니다. 인터넷 연결을 확인하거나 요금을 직접 넣어 주세요.'});
 if('serviceWorker' in navigator&&location.protocol==='https:'){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
 }
 </script>

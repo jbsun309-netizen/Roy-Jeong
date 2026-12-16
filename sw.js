@@ -1,7 +1,7 @@
 // 오프라인에서도 열리도록 앱 파일을 저장해 둡니다. 앱을 고치면 VERSION을 올리세요.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'baechabi-' + VERSION;
-const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
+const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './tolls.json'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
