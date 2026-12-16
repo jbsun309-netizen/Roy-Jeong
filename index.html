@@ -335,11 +335,11 @@ async function route(){
     if(r){km=Math.round(r.km*10)/10;msg=`자동: ${path} 편도 ${km}km, 약 ${Math.round(r.min)}분 (${r.src==='kakao'?'카카오내비 추천 경로':'빠른 길·고속도로 우선'}).${note} 위에 나온 위치가 맞는지 확인해 주세요.`;
       if(sl>5&&r.km>sl*2.5)msg+=' 직선거리보다 너무 멀게 나왔습니다. 위치가 잘못 잡혔을 수 있습니다.'}
     else{km=Math.round(sl*1.3*10)/10;msg=`추정: ${path} 편도 약 ${km}km (길찾기 서버가 응답하지 않아 직선거리 × 1.3으로 추정).${note} "거리 다시 계산"을 누르면 정확한 거리로 다시 계산합니다.`}
-    st.dist=km;$('dist').value=km;if(r)tollFromRoute(r);render();$('routeSt').textContent=msg;
+    st.dist=km;$('dist').value=km;render();$('routeSt').textContent=msg;if(r){if(!TG&&TGP){$('tollAutoSt').textContent='통행료를 계산하는 중…';await Promise.race([TGP,sleep(20000)])}tollFromRoute(r);render()}
   }catch(e){$('routeSt').textContent='지도 서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 "거리 다시 계산"을 눌러 주세요. 안 되면 편도 거리를 직접 넣어 주세요.'}
   finally{routing=false;$('route').disabled=false;if(again){again=false;route()}}
 }
-let TG=null;
+let TG=null,TGP=null;
 const tgNorm=v=>String(v||'').replace(/\s+/g,'').replace(/(톨게이트|요금소|영업소|TG|IC|나들목)$/i,'');
 function tgFind(v){if(!TG)return -1;const a=String(v||'').replace(/\s+/g,'');let i=TG.idx.get(a);if(i===undefined)i=TG.idx.get(tgNorm(a));return i===undefined?-1:i}
 function tgFare(a,b){const r=TG.m[a];const c=r.slice(2*b,2*b+2);return c==='--'?null:parseInt(c,36)*TG.unit}
@@ -384,7 +384,7 @@ function tgOnRoute(g){
   return out;
 }
 function tollFromRoute(r){
-  const el=$('tollAutoSt');if(!TG||!TG.c){el.textContent='';return}
+  const el=$('tollAutoSt');if(!TG||!TG.c){if(r.toll){st.tolls=[{from:'',to:'',amt:'',kt:r.toll,manual:true}];renderTolls();st.tolls.forEach((t,i)=>tollAuto(i,false));el.textContent='카카오내비 추천 경로의 예상 통행료를 넣었습니다. 영수증 금액과 다르면 고쳐 주세요.'}else el.textContent='요금표를 불러오지 못해 통행료를 자동으로 넣지 못했습니다. 요금을 직접 넣어 주세요.';return}
   const s=(r.legs||[]).flatMap(g=>tgOnRoute(g));
   if(r.toll){st.tolls=[{from:s.length?TG.n[s[0][0]]:'',to:s.length?TG.n[s[s.length-1][1]]:'',amt:'',kt:r.toll,manual:true}];renderTolls();tollAll(false);
     el.textContent=`카카오내비 추천 경로의 예상 통행료를 넣었습니다${s.length?` (지나는 톨게이트: ${s.map(([a,b])=>TG.n[a]+' → '+TG.n[b]).join(', ')})`:''}. 영수증 금액과 다르면 고쳐 주세요.`}
@@ -429,7 +429,7 @@ $('copy').addEventListener('click',async()=>{
   try{await navigator.clipboard.writeText(lines.join('\n'));toast('견적 문구를 복사했습니다. 문자나 카톡에 붙여넣으세요.')}catch(e){toast('복사가 막혀 있습니다. 화면의 내역을 직접 옮겨 주세요.')}
 });
 fill();render();
-fetch('tolls.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+TGP=fetch('tolls.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
   TG={n:d.n,m:d.m,c:d.c,unit:d.unit,idx:new Map()};d.n.forEach((n,i)=>TG.idx.set(n,i));
   $('tgList').innerHTML=d.n.filter(n=>n!=='개방식').map(n=>`<option value="${esc(n)}">`).join('');
   $('tollSrc').textContent='거리를 계산하면 경로에서 지나는 톨게이트와 편도 요금이 한국도로공사 요금표(2026.6.30 기준, 공공데이터포털)로 자동으로 들어갑니다. 출발·도착 TG를 직접 바꿔도 요금이 다시 계산됩니다("TG" 없이 넣어도 됨). 요금표에 없는 구간이나 할인은 요금을 직접 고쳐 주세요.';
