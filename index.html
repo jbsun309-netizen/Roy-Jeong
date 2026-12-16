@@ -144,13 +144,12 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute);font-weight:500}
       <p class="note" id="depWhy" style="margin:0 0 10px;font-size:15px;color:var(--ink)"></p>
       <ul class="rows basis">
         <li><span></span><span>엔진오일<span class="why">약 10만원 ÷ 1만km</span></span><span class="v">10원/km</span></li>
-        <li><span></span><span>타이어 4개<span class="why">40~80만원 ÷ 4~5만km</span></span><span class="v">15원/km</span></li>
+        <li><span></span><span>타이어 4개<span class="why">약 70만원 ÷ 4만km</span></span><span class="v">17.5원/km</span></li>
         <li><span></span><span>브레이크 패드<span class="why">약 20만원 ÷ 3~5만km</span></span><span class="v">5원/km</span></li>
         <li><span></span><span>에어필터·에어컨필터<span class="why">약 4~5만원 ÷ 1~1.5만km</span></span><span class="v">3원/km</span></li>
         <li><span></span><span>배터리<span class="why">약 15만원 ÷ 약 8만km</span></span><span class="v">2원/km</span></li>
         <li><span></span><span>브레이크액·냉각수<span class="why">약 10만원 ÷ 4만km</span></span><span class="v">2.5원/km</span></li>
-        <li><span></span><span>와이퍼<span class="why">약 3만원 ÷ 약 2만km</span></span><span class="v">1.5원/km</span></li>
-        <li class="sum"><span></span><span>합계 (약 39원 → 40원)</span><span class="v">40원/km</span></li>
+        <li class="sum"><span></span><span>합계</span><span class="v">40원/km</span></li>
       </ul>
       <p class="note">이번 운행으로 닳는 소모품만 주행거리에 비례해 계산했습니다. 차 값 하락(감가상각)은 넣지 않았고, 소모품 단가는 일반 승용차 평균 수준으로 적용했습니다.</p>
     </section>
@@ -322,7 +321,7 @@ $('copy').addEventListener('click',async()=>{
   st.tolls.filter(t=>Number(t.amt)>0).forEach(t=>lines.push(`· 통행료 ${[t.from,t.to].filter(Boolean).join(' → ')||'구간'}: ${won(t.amt)}`));
   if(c.cost&&st.cls==='light')lines.push(`  (경차 50% 감면 요금)`);
   if(c.cost)lines.push(`· 통행료 총계: ${won(c.cost)}${st.tollRound?` (편도 ${won(c.tOne)} × 2 왕복)`:''}`);
-  if(c.dep)lines.push(`· 차량 소모품비: ${Math.round(c.km*10)/10}km × ${won(c.perKm)} = ${won(c.dep)}`,`  (엔진오일 10 + 타이어 15 + 브레이크 5 + 필터 3 + 배터리 2 + 브레이크액·냉각수 2.5 + 와이퍼 1.5 ≒ 40원, km당)`);
+  if(c.dep)lines.push(`· 차량 소모품비: ${Math.round(c.km*10)/10}km × ${won(c.perKm)} = ${won(c.dep)}`,`  (엔진오일 10 + 타이어 17.5 + 브레이크 5 + 필터 3 + 배터리 2 + 브레이크액·냉각수 2.5 = 40원, km당)`);
   lines.push(`합계: ${won(c.gross)}`);
   try{await navigator.clipboard.writeText(lines.join('\n'));toast('견적 문구를 복사했습니다. 문자나 카톡에 붙여넣으세요.')}catch(e){toast('복사가 막혀 있습니다. 화면의 내역을 직접 옮겨 주세요.')}
 });
