@@ -280,7 +280,8 @@ async function geocode(q){
   const k=q.trim().replace(/\s+/g,' ');if(GEO[k])return GEO[k];
   const kc=await kakaoSearch(k);if(kc&&kc.length){const g={c:kc,pick:0,approx:false,used:k,src:'kakao'};GEO[k]=g;store(GKEY,GEO);return g}
   let parts=k.split(' '),c=null,used=k;
-  while(parts.length){used=parts.join(' ');c=await geoOnce(used);if(c||parts.length<=1)break;parts=parts.slice(0,-1)}
+  const REG=/(특별시|광역시|특별자치시|특별자치도|도|시|군|구|동|읍|면|리|가|로|길)$/;
+  while(parts.length){used=parts.join(' ');c=await geoOnce(used);if(c||parts.length<=1)break;parts=parts.slice(0,-1);if(!REG.test(parts[parts.length-1]))break}
   if(!c)return null;
   const g={c,pick:0,approx:used!==k,used};GEO[k]=g;store(GKEY,GEO);return g;
 }
