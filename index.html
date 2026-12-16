@@ -14,6 +14,8 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://dapi.kakao.com" crossorigin>
+<link rel="preconnect" href="https://apis-navi.kakaomobility.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE work: a money tool a freelancer uses before quoting a job
@@ -327,8 +329,13 @@ async function naviDrive(P){
   const r0=first||await full;if(!r0)return null;
   return{km:r0.summary.distance/1000,min:r0.summary.duration/60,legs:null,legsP,toll:(r0.summary.fare&&r0.summary.fare.toll)||0,src:'kakao'};
 }
-const DRV=new Map();
-async function drive(P){const key=P.map(p=>p.lon.toFixed(5)+','+p.lat.toFixed(5)).join(';');if(DRV.has(key))return DRV.get(key);const r=await drive0(P);if(r)DRV.set(key,r);return r}
+const DRV=new Map(),RKEY='dispatchfee.route.v1';let RC=load(RKEY,{});if(!RC||typeof RC!=='object')RC={};
+function rcSave(r){if(!r||!r.key)return;RC[r.key]={km:r.km,min:r.min,toll:r.toll||0,src:r.src,hwy:!!r.hwy,pairs:r.pairs||null,t:Date.now()};
+  const ks=Object.keys(RC);if(ks.length>200)ks.sort((a,b)=>RC[a].t-RC[b].t).slice(0,ks.length-200).forEach(k=>delete RC[k]);store(RKEY,RC)}
+let fresh=false;
+async function drive(P){const key=P.map(p=>p.lon.toFixed(5)+','+p.lat.toFixed(5)).join(';');if(fresh){fresh=false;DRV.delete(key);delete RC[key]}if(DRV.has(key))return DRV.get(key);
+  const c=RC[key];if(c&&Date.now()-c.t<14*864e5){const r=Object.assign({},c,{key,legs:null,cached:true});DRV.set(key,r);return r}
+  const r=await drive0(P);if(r){r.key=key;DRV.set(key,r);rcSave(r)}return r}
 async function drive0(P){
   const nv=await naviDrive(P);if(nv)return nv;
   const q=P.map(p=>`${p.lon},${p.lat}`).join(';')+'?overview=full&geometries=geojson&steps=true';
@@ -406,7 +413,8 @@ function tgOnRoute(g){
 }
 function tollFromRoute(r){
   const el=$('tollAutoSt');if(!TG||!TG.c){if(r.toll){st.tolls=[{from:'',to:'',amt:'',kt:r.toll,manual:true}];renderTolls();st.tolls.forEach((t,i)=>tollAuto(i,false));el.textContent='카카오내비 추천 경로의 예상 통행료를 넣었습니다. 영수증 금액과 다르면 고쳐 주세요.'}else if(r.src==='kakao'){st.tolls=[];renderTolls();el.textContent='통행료가 없는 경로입니다 (카카오내비 기준).'}else el.textContent='통행료를 계산하는 중…';return}
-  const s=(r.legs||[]).flatMap(g=>tgOnRoute(g));
+  const s=r.legs?r.legs.flatMap(g=>tgOnRoute(g)):(r.pairs||[]).map(([a,b])=>[tgFind(a),tgFind(b)]).filter(x=>x[0]>=0&&x[1]>=0);
+  if(r.legs&&r.key){r.pairs=s.map(([a,b])=>[TG.n[a],TG.n[b]]);rcSave(r)}
   if(r.toll){st.tolls=[{from:s.length?TG.n[s[0][0]]:'',to:s.length?TG.n[s[s.length-1][1]]:'',amt:'',kt:r.toll,manual:true}];renderTolls();tollAll(false);
     el.textContent=`카카오내비 추천 경로의 예상 통행료를 넣었습니다${s.length?` (지나는 톨게이트: ${s.map(([a,b])=>TG.n[a]+' → '+TG.n[b]).join(', ')})`:''}. 영수증 금액과 다르면 고쳐 주세요.`}
   else if(s.length){st.tolls=s.map(([a,b])=>({from:TG.n[a],to:TG.n[b],amt:'',manual:false}));renderTolls();tollAll(true);
@@ -429,13 +437,13 @@ $('addToll').addEventListener('click',()=>{st.tolls.push({from:'',to:'',amt:'',m
 $('from').addEventListener('input',e=>{st.from=e.target.value;store(KEY,st)});
 $('to').addEventListener('input',e=>{st.to=e.target.value;store(KEY,st)});
 let lastPair='',pend;const routeSoon=(ms)=>{clearTimeout(pend);pend=setTimeout(()=>{const k=stopsOf().join('|');if(st.from&&st.to&&k!==lastPair){lastPair=k;route()}},typeof ms==='number'?ms:50)};
-const pre={};['from','to'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(pre[id]);pre[id]=setTimeout(()=>{const v=$(id).value.trim();if(v.length>=2)geocode(v).catch(()=>{})},400);if(st.from&&st.to)$('routeSt').textContent='입력이 끝나면 바로 계산합니다…';routeSoon(700)}));['from','to'].forEach(id=>$(id).addEventListener('change',()=>{const v=$(id).value.trim();if(v)geocode(v).catch(()=>{});routeSoon()}));
-$('route').addEventListener('click',route);
+const pre={};['from','to'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(pre[id]);pre[id]=setTimeout(()=>{const v=$(id).value.trim();if(v.length>=2)geocode(v).catch(()=>{})},400);if(st.from&&st.to)$('routeSt').textContent='입력이 끝나면 바로 계산합니다…';routeSoon(550)}));['from','to'].forEach(id=>$(id).addEventListener('change',()=>{const v=$(id).value.trim();if(v)geocode(v).catch(()=>{});routeSoon()}));
+$('route').addEventListener('click',()=>{fresh=true;route()});
 $('found').addEventListener('click',e=>{const bt=e.target.closest('[data-pick]');if(!bt)return;const g=GEO[bt.dataset.q.trim().replace(/\s+/g,' ')];if(!g)return;g.pick=+bt.dataset.pick;store(GKEY,GEO);route()});
 function renderVias(){$('vias').innerHTML=st.via.map((v,i)=>`<div class="via"><label for="via${i}">경유지${st.via.length>1?' '+(i+1):''}<div class="in"><input id="via${i}" type="text" maxlength="60" autocomplete="off" style="text-align:left" data-v="${i}" placeholder="들렀다 가는 곳" value="${esc(v)}"></div></label><button class="del" type="button" data-rv="${i}" aria-label="경유지${i+1} 삭제">×</button></div>`).join('');$('addVia').hidden=st.via.length>=5}
 $('addVia').addEventListener('click',()=>{st.via.push('');renderVias();store(KEY,st);$('via'+(st.via.length-1)).focus()});
 $('vias').addEventListener('input',e=>{const i=e.target.dataset.v;if(i==null)return;st.via[+i]=e.target.value;store(KEY,st)});
-$('vias').addEventListener('change',()=>routeSoon());$('vias').addEventListener('input',()=>routeSoon(700));
+$('vias').addEventListener('change',()=>routeSoon());$('vias').addEventListener('input',()=>routeSoon(550));
 $('vias').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.v!=null){e.preventDefault();route()}});
 $('vias').addEventListener('click',e=>{const b=e.target.closest('[data-rv]');if(!b)return;const had=(st.via[+b.dataset.rv]||'').trim();st.via.splice(+b.dataset.rv,1);renderVias();store(KEY,st);if(had)routeSoon()});
 ['from','to'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();route()}}));
