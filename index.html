@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>배차비 계산기</title>
-<meta name="claude:search" content="자기 차로 업체 일을 받아 이동하는 프리랜서를 위한 배차비(출장 이동비) 계산기. 거리, 연료(휘발유·경유·전기), 연비, 단가, 출발·도착 톨게이트를 넣으면 한국도로공사 요금표로 자동 계산되는 통행료(왕복 ×2, 경차 감면), 주행거리 × 30원으로 구한 차량 소모품비(타이어·엔진오일·브레이크)를 넣으면 청구할 금액과 항목별 내역이 바로 계산된다. 파란 도로 표지판 느낌의 화면에 큰 결과 숫자와 막대 내역이 있고, 견적 문구 복사 기능이 있고 PC 앱으로 설치할 수 있다. 출장비 계산기, 운송 견적 계산기와 비슷하다.">
+<meta name="claude:search" content="자기 차로 업체 일을 받아 이동하는 프리랜서를 위한 배차비(출장 이동비) 계산기. 출발지·도착지로 자동 계산한 거리, 연료(휘발유·경유·전기)와 공인 평균 복합연비, 단가, 출발·도착 톨게이트를 넣으면 한국도로공사 요금표로 자동 계산되는 통행료(왕복 ×2, 경차 감면), 주행거리 × 30원으로 구한 차량 소모품비(타이어·엔진오일·브레이크)를 넣으면 청구할 금액과 항목별 내역이 바로 계산된다. 파란 도로 표지판 느낌의 화면에 큰 결과 숫자와 막대 내역이 있고, 견적 문구 복사 기능이 있고 PC 앱으로 설치할 수 있다. 출장비 계산기, 운송 견적 계산기와 비슷하다.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b4ea2">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -105,8 +105,13 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute);font-weight:500}
     <section class="panel">
       <h2>이동 거리</h2>
       <div class="grid">
+        <label for="from">출발지<div class="in"><input id="from" type="text" maxlength="60" autocomplete="off" style="text-align:left" placeholder="예: 서울역, 판교역, 주소"></div></label>
+        <label for="to">도착지<div class="in"><input id="to" type="text" maxlength="60" autocomplete="off" style="text-align:left" placeholder="예: 평택역, 현장 주소"></div></label>
+      </div>
+      <div class="acts" style="margin-top:10px;align-items:center"><button class="btn main" id="route" type="button">거리 계산</button><a id="naver" href="https://map.naver.com" target="_blank" rel="noopener" style="color:var(--sign);font-size:15px">네이버 지도에서 확인</a></div>
+      <p class="note" id="routeSt" aria-live="polite"></p>
+      <div class="grid" style="margin-top:8px">
         <label for="dist">편도 거리<div class="in"><input id="dist" type="number" inputmode="decimal" min="0" step="0.1"><span>km</span></div></label>
-        <label for="extra">추가 이동 (경유·현장 내)<div class="in"><input id="extra" type="number" inputmode="decimal" min="0" step="0.1"><span>km</span></div></label>
       </div>
       <label class="chk" for="round"><input id="round" type="checkbox"> 왕복으로 계산 (편도 거리 × 2)</label>
     </section>
@@ -115,7 +120,7 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute);font-weight:500}
       <h2>연료</h2>
       <div class="seg" id="fuelSeg" role="group" aria-label="연료 종류"></div>
       <div class="grid" style="margin-top:12px">
-        <label for="eff">연비<div class="in"><input id="eff" type="number" inputmode="decimal" min="0.1" step="0.1"><span id="effU">km/L</span></div></label>
+        <div style="display:grid;gap:4px"><span style="font-size:14px;color:var(--mute);font-weight:500">평균 연비 (도심+고속 복합)</span><div class="in" style="justify-content:flex-end"><b class="num" id="effV" style="font-size:16px">0</b><span id="effU">km/L</span></div></div>
         <label for="price">연료 단가<div class="in"><input id="price" type="number" inputmode="numeric" min="0" step="10"><span id="priceU">원/L</span></div></label>
       </div>
       <p class="note" id="priceSrc"></p>
@@ -171,11 +176,11 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute);font-weight:500}
 <script>
 {
 const FUELS=[
-  {id:'gas',name:'휘발유',eff:12,price:1852,eu:'km/L',pu:'원/L',src:'전국 평균 유가 현황 적용 · 휘발유 1,852원/L (오피넷, 2026.12.8 기준)'},
-  {id:'diesel',name:'경유',eff:14,price:1840,eu:'km/L',pu:'원/L',src:'전국 평균 유가 현황 적용 · 경유 1,840원/L (오피넷, 2026.12.8 기준)'},
-  {id:'ev',name:'전기',eff:5,price:348,eu:'km/kWh',pu:'원/kWh',src:'환경부 공공 급속충전(100~200kW) 요금 적용 · 348원/kWh'}
+  {id:'gas',name:'휘발유',eff:10.3,city:8.8,hwy:11.8,price:1852,eu:'km/L',pu:'원/L',src:'전국 평균 유가 현황 적용 · 휘발유 1,852원/L (오피넷, 2026.12.8 기준)'},
+  {id:'diesel',name:'경유',eff:12.8,city:11.7,hwy:14.7,price:1840,eu:'km/L',pu:'원/L',src:'전국 평균 유가 현황 적용 · 경유 1,840원/L (오피넷, 2026.12.8 기준)'},
+  {id:'ev',name:'전기',eff:4.7,city:5.1,hwy:4.3,price:348,eu:'km/kWh',pu:'원/kWh',src:'환경부 공공 급속충전(100~200kW) 요금 적용 · 348원/kWh'}
 ];
-const DEF={pv:2,dist:42,extra:3,round:true,fuel:'gas',eff:12,price:1852,tolls:[{from:'서울',to:'평택',amt:4100,manual:false}],tollRound:true,cls:'car'};
+const DEF={pv:2,from:'서울역',to:'평택역',dist:76.9,round:true,fuel:'gas',eff:10.3,price:1852,tolls:[{from:'서울',to:'평택',amt:4100,manual:false}],tollRound:true,cls:'car'};
 const COLORS={fuel:'#0b4ea2',cost:'#7a8aa3',dep:'#ff6a13'};
 const KEY='dispatchfee.v1';
 const $=id=>document.getElementById(id);
@@ -183,10 +188,10 @@ const won=n=>Math.round(n).toLocaleString('ko-KR')+'원';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const norm=o=>{const s=Object.assign({},DEF,o);delete s.memo;if(!Array.isArray(o&&o.tolls)){s.tolls=o&&Number(o.toll)===5600?DEF.tolls:o&&Number(o.toll)>0?[{from:'',to:'',amt:Number(o.toll)}]:o&&('toll' in o)?[{from:'',to:'',amt:0}]:DEF.tolls;if(o&&('toll' in o)&&Number(o.toll)!==5600)s.tollRound=false}s.tolls=s.tolls.map(t=>('from' in t)?{from:String(t.from||''),to:String(t.to||''),amt:t.amt,manual:('manual' in t)?!!t.manual:!(t.from==='서울TG'&&t.to==='평택TG'&&Number(t.amt)===2800)}:String(t.name||'').startsWith('서울TG')?{from:'서울TG',to:'평택TG',amt:t.amt}:{from:String(t.name||''),to:'',amt:t.amt});delete s.toll;delete s.rnd;if(!FUELS.some(f=>f.id===s.fuel)){s.fuel='gas';s.eff=DEF.eff;s.price=DEF.price}return s};
+const norm=o=>{const s=Object.assign({},DEF,o);delete s.memo;delete s.extra;if(o&&Object.keys(o).length&&!('from' in o)){s.from='';s.to=''}{const f=FUELS.find(x=>x.id===s.fuel);if(f)s.eff=f.eff}if(!Array.isArray(o&&o.tolls)){s.tolls=o&&Number(o.toll)===5600?DEF.tolls:o&&Number(o.toll)>0?[{from:'',to:'',amt:Number(o.toll)}]:o&&('toll' in o)?[{from:'',to:'',amt:0}]:DEF.tolls;if(o&&('toll' in o)&&Number(o.toll)!==5600)s.tollRound=false}s.tolls=s.tolls.map(t=>('from' in t)?{from:String(t.from||''),to:String(t.to||''),amt:t.amt,manual:('manual' in t)?!!t.manual:!(t.from==='서울TG'&&t.to==='평택TG'&&Number(t.amt)===2800)}:String(t.name||'').startsWith('서울TG')?{from:'서울TG',to:'평택TG',amt:t.amt}:{from:String(t.name||''),to:'',amt:t.amt});delete s.toll;delete s.rnd;if(!FUELS.some(f=>f.id===s.fuel)){s.fuel='gas';s.eff=DEF.eff;s.price=DEF.price}return s};
 let st=norm(load(KEY,{}));
 if(st.pv!==2){const f=FUELS.find(x=>x.id===st.fuel);st.price=f.price;st.pv=2}
-const NUMS=['dist','extra','eff','price'];
+const NUMS=['dist','price'];
 const DEP=30;
 
 function fill(){
@@ -195,12 +200,12 @@ function fill(){
   renderTolls();afterRenderTolls();
   document.querySelectorAll('#clsSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===(st.cls||'car'))));
   $('fuelSeg').innerHTML=FUELS.map(f=>`<button type="button" data-f="${f.id}" aria-pressed="${f.id===st.fuel}">${f.name}</button>`).join('');
-  const f=FUELS.find(x=>x.id===st.fuel);$('effU').textContent=f.eu;$('priceU').textContent=f.pu;
+  const f=FUELS.find(x=>x.id===st.fuel);$('effU').textContent=f.eu;$('effV').textContent=f.eff;$('from').value=st.from||'';$('to').value=st.to||'';naverLink();$('priceU').textContent=f.pu;
 }
 function calc(s){
   s=norm(s);
   const n=k=>Math.max(0,Number(s[k])||0);
-  const km=n('dist')*(s.round?2:1)+n('extra');
+  const km=n('dist')*(s.round?2:1);
   const fuel=n('eff')>0?km/n('eff')*n('price'):0;
   const tOne=s.tolls.reduce((a,t)=>a+Math.max(0,Number(t.amt)||0),0);
   const cost=tOne*(s.tollRound?2:1);
@@ -212,7 +217,7 @@ function calc(s){
 }
 function render(){
   const f=FUELS.find(x=>x.id===st.fuel);
-  $('priceSrc').innerHTML=esc(f.src)+(Number(st.price)===f.price?'':' · 지금은 직접 넣은 단가로 계산 중')+(f.id==='ev'?'':'. 최신 가격은 <a href="https://www.opinet.co.kr" target="_blank" rel="noopener">오피넷(opinet.co.kr)</a>에서 확인하세요.');
+  $('priceSrc').innerHTML=`연비 ${f.eff}${f.eu}는 한국에너지공단 공인 표시연비 중 국산 ${f.name} 승용차의 평균 복합연비입니다 (도심 ${f.city} · 고속 ${f.hwy}).<br>`+esc(f.src)+(Number(st.price)===f.price?'':' · 지금은 직접 넣은 단가로 계산 중')+(f.id==='ev'?'':'. 최신 가격은 <a href="https://www.opinet.co.kr" target="_blank" rel="noopener">오피넷(opinet.co.kr)</a>에서 확인하세요.');
   const c=calc(st);const k1=Math.round(c.km*10)/10;
   $('total').innerHTML=Math.round(c.gross).toLocaleString('ko-KR')+'<small>원</small>';
   $('miniTotal').textContent=won(c.gross);
@@ -232,6 +237,32 @@ function render(){
   $('rows').innerHTML=parts.map(p=>`<li><span class="dot" style="background:${COLORS[p.k]}"></span><span>${esc(p.n)}${p.why?`<span class="why">${esc(p.why)}</span>`:''}</span><span class="v">${won(p.v)}</span></li>`).join('')+
     `<li class="sum"><span></span><span>청구 합계</span><span class="v">${won(c.gross)}</span></li>`;
   store(KEY,st);
+}
+const GKEY='dispatchfee.geo.v1';let GEO=load(GKEY,{});if(typeof GEO!=='object'||!GEO)GEO={};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function naverLink(){const q=(st.to||'').trim();$('naver').href=q?'https://map.naver.com/p/search/'+encodeURIComponent(q):'https://map.naver.com'}
+async function geocode(q){
+  const k=q.trim();if(GEO[k])return GEO[k];
+  const u='https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=kr&limit=1&accept-language=ko&q='+encodeURIComponent(k);
+  const r=await fetch(u);if(!r.ok)throw new Error('geo');const d=await r.json();if(!d.length)return null;
+  const g={lat:+d[0].lat,lon:+d[0].lon,name:String(d[0].name||d[0].display_name||k).split(',')[0]};GEO[k]=g;store(GKEY,GEO);return g;
+}
+let routing=false;
+async function route(){
+  if(routing)return;const a=(st.from||'').trim(),b=(st.to||'').trim();
+  if(!a||!b){$('routeSt').textContent='출발지와 도착지를 모두 넣어 주세요.';return}
+  routing=true;$('route').disabled=true;$('routeSt').textContent='거리를 계산하는 중…';
+  try{
+    const A=await geocode(a);if(!A){$('routeSt').textContent=`"${a}" 위치를 찾지 못했습니다. 역·건물 이름이나 도로명 주소로 다시 넣어 주세요.`;return}
+    if(!GEO[b])await sleep(1100);
+    const B=await geocode(b);if(!B){$('routeSt').textContent=`"${b}" 위치를 찾지 못했습니다. 역·건물 이름이나 도로명 주소로 다시 넣어 주세요.`;return}
+    const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${A.lon},${A.lat};${B.lon},${B.lat}?overview=false`);if(!r.ok)throw new Error('route');
+    const d=await r.json();if(!d.routes||!d.routes.length){$('routeSt').textContent='두 곳 사이의 자동차 길을 찾지 못했습니다. 거리를 직접 넣어 주세요.';return}
+    const km=Math.round(d.routes[0].distance/100)/10,min=Math.round(d.routes[0].duration/60);
+    st.dist=km;$('dist').value=km;render();
+    $('routeSt').textContent=`자동: ${a} → ${b} 편도 ${km}km, 약 ${min}분 (OpenStreetMap 길 기준). 네이버 지도 길찾기 거리와 조금 다를 수 있으니, 다르면 거리를 고쳐 넣으세요.`;
+  }catch(e){$('routeSt').textContent='자동 거리 계산을 할 수 없습니다. 인터넷 연결을 확인하거나 거리를 직접 넣어 주세요.'}
+  finally{routing=false;$('route').disabled=false}
 }
 let TG=null;
 const tgNorm=v=>String(v||'').replace(/\s+/g,'').replace(/(톨게이트|요금소|영업소|TG|IC|나들목)$/i,'');
@@ -275,11 +306,15 @@ $('tolls').addEventListener('input',e=>{const el=e.target;if(!el.dataset.f)retur
 $('clsSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.cls=b.dataset.c;document.querySelectorAll('#clsSeg button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));tollAll(false);render()});
 $('tolls').addEventListener('click',e=>{const au=e.target.closest('[data-auto]');if(au){tollAuto(+au.dataset.auto,true);render();return}const b=e.target.closest('[data-rm]');if(!b)return;st.tolls.splice(+b.dataset.rm,1);renderTolls();afterRenderTolls();render()});
 $('addToll').addEventListener('click',()=>{st.tolls.push({from:'',to:'',amt:'',manual:false});renderTolls();afterRenderTolls();render();$('tf'+(st.tolls.length-1)).focus()});
+$('from').addEventListener('input',e=>{st.from=e.target.value;naverLink();store(KEY,st)});
+$('to').addEventListener('input',e=>{st.to=e.target.value;naverLink();store(KEY,st)});
+$('route').addEventListener('click',route);
+['from','to'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();route()}}));
 $('fuelSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const f=FUELS.find(x=>x.id===b.dataset.f);st.fuel=f.id;st.eff=f.eff;st.price=f.price;fill();render()});
 $('reset').addEventListener('click',()=>{st=norm({});fill();render();toast('기본값으로 되돌렸습니다.')});
 $('copy').addEventListener('click',async()=>{
   const f=FUELS.find(x=>x.id===st.fuel);const c=calc(st);
-  const lines=[`[배차비 견적]`,`· 주행거리: ${Math.round(c.km*10)/10}km${st.round?' (왕복)':''}`,`· 연료비(${f.name}): ${won(c.fuel)}`];
+  const lines=[`[배차비 견적]${st.from&&st.to?` ${st.from} → ${st.to}`:''}`,`· 주행거리: ${Math.round(c.km*10)/10}km${st.round?' (왕복)':''}`,`· 연료비(${f.name}): ${won(c.fuel)} (평균 연비 ${f.eff}${f.eu}, 단가 ${Number(st.price).toLocaleString('ko-KR')}${f.pu})`];
   st.tolls.filter(t=>Number(t.amt)>0).forEach(t=>lines.push(`· 통행료 ${[t.from,t.to].filter(Boolean).join(' → ')||'구간'}: ${won(t.amt)}`));
   if(c.cost&&st.cls==='light')lines.push(`  (경차 50% 감면 요금)`);
   if(c.cost)lines.push(`· 통행료 총계: ${won(c.cost)}${st.tollRound?` (편도 ${won(c.tOne)} × 2 왕복)`:''}`);
