@@ -80,6 +80,8 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute);font-weight:500}
 .tst{grid-column:1/-1;font-size:13px;color:var(--mute);margin-top:-2px}
 .tst.ok{color:var(--sign)}.tst.no{color:#c2410c}
 .cls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.found{font-size:14px;margin-top:6px}.found:empty{display:none}.found b{color:var(--sign)}
+.found .alt{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.found .alt button{min-height:36px;font-size:14px;padding:0 10px}
 .del{width:44px;height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--field);color:var(--mute);font-size:20px;cursor:pointer}
 .del:hover{border-color:var(--acc);color:var(--acc)}.del:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .tsum{display:grid;gap:2px;margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:15px}
@@ -108,6 +110,7 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute);font-weight:500}
         <label for="from">출발지<div class="in"><input id="from" type="text" maxlength="60" autocomplete="off" style="text-align:left" placeholder="예: 서울역, 판교역, 주소"></div></label>
         <label for="to">도착지<div class="in"><input id="to" type="text" maxlength="60" autocomplete="off" style="text-align:left" placeholder="예: 평택역, 현장 주소"></div></label>
       </div>
+      <div class="found" id="foundA"></div><div class="found" id="foundB"></div>
       <div class="acts" style="margin-top:10px;align-items:center"><button class="btn main" id="route" type="button">거리 다시 계산</button><span class="note" style="margin:0">출발지와 도착지를 넣으면 거리가 자동으로 계산됩니다.</span></div>
       <p class="note" id="routeSt" aria-live="polite"></p>
       <div class="grid" style="margin-top:8px">
@@ -241,24 +244,34 @@ function render(){
     `<li class="sum"><span></span><span>청구 합계</span><span class="v">${won(c.gross)}</span></li>`;
   store(KEY,st);
 }
-const GKEY='dispatchfee.geo.v1';let GEO=load(GKEY,{});if(GEO&&Object.values(GEO).some(g=>g&&g.name&&!('used' in g)))GEO={};if(typeof GEO!=='object'||!GEO)GEO={};
+const GKEY='dispatchfee.geo.v2';let GEO=load(GKEY,{});if(GEO&&Object.values(GEO).some(g=>g&&g.name&&!('used' in g)))GEO={};if(typeof GEO!=='object'||!GEO)GEO={};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function getJSON(u,tries){
   let last;for(let i=0;i<tries;i++){try{const r=await fetch(u,{cache:'no-store'});if(r.ok)return await r.json();last=new Error('http '+r.status)}catch(e){last=e}await sleep(900*(i+1))}
   throw last||new Error('net');
 }
 let lastGeo=0;
+const TYPES={bus_stop:'버스정류장',stop:'정류장',station:'역',government:'관공서',hotel:'숙박',resort:'리조트',university:'대학교',school:'학교',hospital:'병원',company:'회사',industrial:'공업지역',office:'사무실',residential:'주거지',house:'건물',building:'건물',administrative:'행정구역',city:'시',town:'읍',village:'마을',suburb:'동',quarter:'동',neighbourhood:'동네',road:'도로',secondary:'도로',tertiary:'도로',primary:'도로',motorway:'고속도로',aerodrome:'공항',attraction:'관광지',theme_park:'테마파크',mall:'쇼핑몰',supermarket:'마트'};
+function region(x){const a=x.address||{};return [a.province||a.state,a.city||a.county,a.borough||a.city_district||a.district,a.town||a.village||a.suburb||a.quarter].filter(Boolean).filter((v,i,arr)=>arr.indexOf(v)===i).join(' ')}
 async function geoOnce(q){
   const wait=1100-(Date.now()-lastGeo);if(wait>0)await sleep(wait);lastGeo=Date.now();
-  const d=await getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=kr&limit=1&accept-language=ko&q='+encodeURIComponent(q),3);
-  return d&&d.length?{lat:+d[0].lat,lon:+d[0].lon}:null;
+  const d=await getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=kr&limit=6&addressdetails=1&accept-language=ko&q='+encodeURIComponent(q),3);
+  if(!d||!d.length)return null;const seen=new Set(),c=[];
+  for(const x of d){const r=region(x);if(seen.has(r))continue;seen.add(r);c.push({lat:+x.lat,lon:+x.lon,name:String(x.name||q),region:r,type:TYPES[x.type]||''})}
+  return c;
 }
 async function geocode(q){
   const k=q.trim().replace(/\s+/g,' ');if(GEO[k])return GEO[k];
-  let parts=k.split(' '),g=null,used=k;
-  while(parts.length){used=parts.join(' ');g=await geoOnce(used);if(g||parts.length<=2)break;parts=parts.slice(0,-1)}
-  if(!g)return null;
-  g.approx=used!==k;g.used=used;GEO[k]=g;store(GKEY,GEO);return g;
+  let parts=k.split(' '),c=null,used=k;
+  while(parts.length){used=parts.join(' ');c=await geoOnce(used);if(c||parts.length<=1)break;parts=parts.slice(0,-1)}
+  if(!c)return null;
+  const g={c,pick:0,approx:used!==k,used};GEO[k]=g;store(GKEY,GEO);return g;
+}
+const isJeju=p=>p.lat<33.75&&p.lat>33.0&&p.lon>126.0&&p.lon<127.1;
+function showFound(id,label,q,g){
+  const el=$(id);if(!g){el.textContent='';return}
+  const p=g.c[g.pick];el.innerHTML=`${esc(label)} 위치: <b>${esc(p.name)}</b> (${esc(p.region||'지역 정보 없음')}${p.type?' · '+esc(p.type):''})`+
+   (g.c.length>1?`<div class="alt"><span style="align-self:center;color:var(--mute)">다른 후보:</span>${g.c.map((x,i)=>i===g.pick?'':`<button class="btn" type="button" data-q="${esc(q)}" data-pick="${i}">${esc(x.region||x.name)}</button>`).join('')}</div>`:'');
 }
 const ROUTERS=['https://router.project-osrm.org/route/v1/driving/','https://routing.openstreetmap.de/routed-car/route/v1/driving/'];
 async function drive(A,B){
@@ -273,13 +286,16 @@ async function route(){
   if(!a||!b){$('routeSt').textContent='출발지와 도착지를 모두 넣어 주세요.';return}
   routing=true;$('route').disabled=true;$('routeSt').textContent='거리를 계산하는 중…';
   try{
-    const A=await geocode(a);if(!A){$('routeSt').textContent=`"${a}" 위치를 찾지 못했습니다. 역·건물 이름이나 "○○시 ○○동"처럼 넣어 주세요.`;return}
-    const B=await geocode(b);if(!B){$('routeSt').textContent=`"${b}" 위치를 찾지 못했습니다. 역·건물 이름이나 "○○시 ○○동"처럼 넣어 주세요.`;return}
-    const approx=[A,B].filter(g=>g.approx).map(g=>`"${g.used}"`);
+    const GA=await geocode(a);showFound('foundA','출발',a,GA);if(!GA){$('routeSt').textContent=`"${a}" 위치를 찾지 못했습니다. 역·건물 이름이나 "○○시 ○○동"처럼 지역을 함께 넣어 주세요.`;return}
+    const GB=await geocode(b);showFound('foundB','도착',b,GB);if(!GB){$('routeSt').textContent=`"${b}" 위치를 찾지 못했습니다. 역·건물 이름이나 "○○시 ○○동"처럼 지역을 함께 넣어 주세요.`;return}
+    const A=GA.c[GA.pick],B=GB.c[GB.pick];
+    if(isJeju(A)!==isJeju(B)){const j=isJeju(A)?a:b;$('routeSt').textContent=`"${j}"이(가) 제주도에 있는 곳으로 잡혔습니다. 다른 후보를 고르거나 "○○시 ${j}"처럼 지역 이름을 앞에 붙여 다시 넣어 주세요.`;return}
+    const approx=[GA,GB].filter(g=>g.approx).map(g=>`"${g.used}"`);
     const note=approx.length?` 정확한 위치를 못 찾아 ${approx.join(', ')} 기준으로 계산했습니다.`:'';
-    const r=await drive(A,B);let km,msg;
-    if(r){km=Math.round(r.km*10)/10;msg=`자동: ${a} → ${b} 편도 ${km}km, 약 ${Math.round(r.min)}분 (자동차 도로 기준).${note} 필요하면 편도 거리를 직접 고칠 수 있습니다.`}
-    else{km=Math.round(straight(A,B)*1.3*10)/10;msg=`추정: ${a} → ${b} 편도 약 ${km}km (길찾기 서버가 응답하지 않아 직선거리 × 1.3으로 추정).${note} "거리 다시 계산"을 누르면 정확한 거리로 다시 계산합니다.`}
+    const r=await drive(A,B);let km,msg;const sl=straight(A,B);
+    if(r){km=Math.round(r.km*10)/10;msg=`자동: ${a} → ${b} 편도 ${km}km, 약 ${Math.round(r.min)}분 (빠른 길·고속도로 우선).${note} 위에 나온 위치가 맞는지 확인해 주세요.`;
+      if(sl>5&&r.km>sl*2.5)msg+=' 직선거리보다 너무 멀게 나왔습니다. 위치가 잘못 잡혔을 수 있습니다.'}
+    else{km=Math.round(sl*1.3*10)/10;msg=`추정: ${a} → ${b} 편도 약 ${km}km (길찾기 서버가 응답하지 않아 직선거리 × 1.3으로 추정).${note} "거리 다시 계산"을 누르면 정확한 거리로 다시 계산합니다.`}
     st.dist=km;$('dist').value=km;render();$('routeSt').textContent=msg;
   }catch(e){$('routeSt').textContent='지도 서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 "거리 다시 계산"을 눌러 주세요. 안 되면 편도 거리를 직접 넣어 주세요.'}
   finally{routing=false;$('route').disabled=false;if(again){again=false;route()}}
@@ -330,6 +346,7 @@ $('from').addEventListener('input',e=>{st.from=e.target.value;store(KEY,st)});
 $('to').addEventListener('input',e=>{st.to=e.target.value;store(KEY,st)});
 let lastPair='',pend;const routeSoon=()=>{clearTimeout(pend);pend=setTimeout(()=>{const k=(st.from||'').trim()+'|'+(st.to||'').trim();if(st.from&&st.to&&k!==lastPair){lastPair=k;route()}},700)};['from','to'].forEach(id=>$(id).addEventListener('change',routeSoon));
 $('route').addEventListener('click',route);
+['foundA','foundB'].forEach(id=>$(id).addEventListener('click',e=>{const bt=e.target.closest('[data-pick]');if(!bt)return;const g=GEO[bt.dataset.q.trim().replace(/\s+/g,' ')];if(!g)return;g.pick=+bt.dataset.pick;store(GKEY,GEO);route()}));
 ['from','to'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();route()}}));
 $('fuelSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const f=FUELS.find(x=>x.id===b.dataset.f);st.fuel=f.id;st.eff=f.eff;st.price=f.price;fill();render()});
 $('reset').addEventListener('click',()=>{st=norm({});fill();render();toast('기본값으로 되돌렸습니다.')});
