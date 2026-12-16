@@ -415,10 +415,11 @@ function tollFromRoute(r){
   const el=$('tollAutoSt');if(!TG||!TG.c){if(r.toll){st.tolls=[{from:'',to:'',amt:'',kt:r.toll,manual:true}];renderTolls();st.tolls.forEach((t,i)=>tollAuto(i,false));el.textContent='카카오내비 추천 경로의 예상 통행료를 넣었습니다. 영수증 금액과 다르면 고쳐 주세요.'}else if(r.src==='kakao'){st.tolls=[];renderTolls();el.textContent='통행료가 없는 경로입니다 (카카오내비 기준).'}else el.textContent='통행료를 계산하는 중…';return}
   const s=r.legs?r.legs.flatMap(g=>tgOnRoute(g)):(r.pairs||[]).map(([a,b])=>[tgFind(a),tgFind(b)]).filter(x=>x[0]>=0&&x[1]>=0);
   if(r.legs&&r.key){r.pairs=s.map(([a,b])=>[TG.n[a],TG.n[b]]);rcSave(r)}
-  if(r.toll){st.tolls=[{from:s.length?TG.n[s[0][0]]:'',to:s.length?TG.n[s[s.length-1][1]]:'',amt:'',kt:r.toll,manual:true}];renderTolls();tollAll(false);
+  const fs=s.map(([a,b])=>tgFare(a,b)),same=r.toll&&s.length&&fs.every(x=>x!=null)&&fs.reduce((x,y)=>x+y,0)===r.toll;
+  if(r.toll&&!same){st.tolls=[{from:s.length?TG.n[s[0][0]]:'',to:s.length?TG.n[s[s.length-1][1]]:'',amt:'',kt:r.toll,manual:true}];renderTolls();tollAll(false);
     el.textContent=`카카오내비 추천 경로의 예상 통행료를 넣었습니다${s.length?` (지나는 톨게이트: ${s.map(([a,b])=>TG.n[a]+' → '+TG.n[b]).join(', ')})`:''}. 영수증 금액과 다르면 고쳐 주세요.`}
   else if(s.length){st.tolls=s.map(([a,b])=>({from:TG.n[a],to:TG.n[b],amt:'',manual:false}));renderTolls();tollAll(true);
-    el.textContent=`경로에서 지나는 톨게이트를 찾아 자동으로 넣었습니다: ${s.map(([a,b])=>TG.n[a]+' → '+TG.n[b]).join(', ')}. 실제로 다른 길로 가면 고쳐 주세요.`}
+    el.textContent=`경로에서 지나는 톨게이트를 찾아 자동으로 넣었습니다: ${s.map(([a,b])=>TG.n[a]+' → '+TG.n[b]).join(', ')}.${same?' 카카오내비 예상 통행료와 요금표 금액이 같습니다.':''} 실제로 다른 길로 가면 고쳐 주세요.`}
   else if(r.hwy){st.tolls=[];renderTolls();el.textContent='고속도로를 지나지만 요금표에서 톨게이트를 찾지 못했습니다(민자 고속도로 등). 영수증 금액을 + 구간 추가로 직접 넣어 주세요.'}
   else{st.tolls=[];renderTolls();el.textContent='고속도로를 타지 않는 경로라 통행료가 없습니다.'}
 }
