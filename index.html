@@ -260,7 +260,7 @@ async function geoOnce(q){
   for(const x of d){const r=region(x);if(seen.has(r))continue;seen.add(r);c.push({lat:+x.lat,lon:+x.lon,name:String(x.name||q),region:r,type:TYPES[x.type]||''})}
   return c;
 }
-const KAKAO_KEY='';
+const KAKAO_KEY='24db8a781d3800bf3baab69de091c830';
 let kakaoP=null;
 function kakaoReady(){
   if(!KAKAO_KEY)return Promise.resolve(null);if(kakaoP)return kakaoP;
