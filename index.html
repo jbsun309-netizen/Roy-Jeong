@@ -244,7 +244,7 @@ function render(){
     `<li class="sum"><span></span><span>청구 합계</span><span class="v">${won(c.gross)}</span></li>`;
   store(KEY,st);
 }
-const GKEY='dispatchfee.geo.v2';let GEO=load(GKEY,{});if(GEO&&Object.values(GEO).some(g=>g&&g.name&&!('used' in g)))GEO={};if(typeof GEO!=='object'||!GEO)GEO={};
+const GKEY='dispatchfee.geo.v3';let GEO=load(GKEY,{});if(GEO&&Object.values(GEO).some(g=>g&&g.name&&!('used' in g)))GEO={};if(typeof GEO!=='object'||!GEO)GEO={};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function getJSON(u,tries){
   let last;for(let i=0;i<tries;i++){try{const r=await fetch(u,{cache:'no-store'});if(r.ok)return await r.json();last=new Error('http '+r.status)}catch(e){last=e}await sleep(900*(i+1))}
@@ -260,8 +260,25 @@ async function geoOnce(q){
   for(const x of d){const r=region(x);if(seen.has(r))continue;seen.add(r);c.push({lat:+x.lat,lon:+x.lon,name:String(x.name||q),region:r,type:TYPES[x.type]||''})}
   return c;
 }
+const KAKAO_KEY='';
+let kakaoP=null;
+function kakaoReady(){
+  if(!KAKAO_KEY)return Promise.resolve(null);if(kakaoP)return kakaoP;
+  kakaoP=new Promise(res=>{const sc=document.createElement('script');sc.src='https://dapi.kakao.com/v2/maps/sdk.js?appkey='+KAKAO_KEY+'&libraries=services&autoload=false';
+    sc.onload=()=>{try{window.kakao.maps.load(()=>res(window.kakao))}catch(e){res(null)}};sc.onerror=()=>res(null);document.head.appendChild(sc);setTimeout(()=>res(null),8000)});
+  return kakaoP;
+}
+async function kakaoSearch(q){
+  const k=await kakaoReady();if(!k||!k.maps||!k.maps.services)return undefined;
+  const S=k.maps.services.Status,ps=new k.maps.services.Places(),gc=new k.maps.services.Geocoder();
+  const kw=await new Promise(r=>ps.keywordSearch(q,(d,st)=>r(st===S.OK?d:[]),{size:8}));
+  let c=kw.map(x=>({lat:+x.y,lon:+x.x,name:String(x.place_name),region:String(x.road_address_name||x.address_name||''),type:String(x.category_group_name||(x.category_name||'').split(' > ').pop()||'')}));
+  if(!c.length){const ad=await new Promise(r=>gc.addressSearch(q,(d,st)=>r(st===S.OK?d:[])));c=ad.map(x=>({lat:+x.y,lon:+x.x,name:String(x.address_name),region:String(x.address_name),type:'주소'}))}
+  const seen=new Set();return c.filter(x=>{const key=x.name+'|'+x.region;if(seen.has(key))return false;seen.add(key);return true}).slice(0,6);
+}
 async function geocode(q){
   const k=q.trim().replace(/\s+/g,' ');if(GEO[k])return GEO[k];
+  const kc=await kakaoSearch(k);if(kc&&kc.length){const g={c:kc,pick:0,approx:false,used:k,src:'kakao'};GEO[k]=g;store(GKEY,GEO);return g}
   let parts=k.split(' '),c=null,used=k;
   while(parts.length){used=parts.join(' ');c=await geoOnce(used);if(c||parts.length<=1)break;parts=parts.slice(0,-1)}
   if(!c)return null;
@@ -271,7 +288,7 @@ const isJeju=p=>p.lat<33.75&&p.lat>33.0&&p.lon>126.0&&p.lon<127.1;
 function showFound(id,label,q,g){
   const el=$(id);if(!g){el.textContent='';return}
   const p=g.c[g.pick];el.innerHTML=`${esc(label)} 위치: <b>${esc(p.name)}</b> (${esc(p.region||'지역 정보 없음')}${p.type?' · '+esc(p.type):''})`+
-   (g.c.length>1?`<div class="alt"><span style="align-self:center;color:var(--mute)">다른 후보:</span>${g.c.map((x,i)=>i===g.pick?'':`<button class="btn" type="button" data-q="${esc(q)}" data-pick="${i}">${esc(x.region||x.name)}</button>`).join('')}</div>`:'');
+   (g.c.length>1?`<div class="alt"><span style="align-self:center;color:var(--mute)">다른 후보:</span>${g.c.map((x,i)=>i===g.pick?'':`<button class="btn" type="button" data-q="${esc(q)}" data-pick="${i}">${esc(x.name===p.name?(x.region||x.name):x.name+(x.region?' · '+x.region.split(' ').slice(0,2).join(' '):''))}</button>`).join('')}</div>`:'');
 }
 const ROUTERS=['https://router.project-osrm.org/route/v1/driving/','https://routing.openstreetmap.de/routed-car/route/v1/driving/'];
 async function drive(A,B){
