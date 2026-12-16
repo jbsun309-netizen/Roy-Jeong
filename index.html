@@ -108,7 +108,7 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute);font-weight:500}
         <label for="from">출발지<div class="in"><input id="from" type="text" maxlength="60" autocomplete="off" style="text-align:left" placeholder="예: 서울역, 판교역, 주소"></div></label>
         <label for="to">도착지<div class="in"><input id="to" type="text" maxlength="60" autocomplete="off" style="text-align:left" placeholder="예: 평택역, 현장 주소"></div></label>
       </div>
-      <div class="acts" style="margin-top:10px;align-items:center"><button class="btn main" id="route" type="button">거리 계산</button><a id="naver" href="https://map.naver.com" target="_blank" rel="noopener" style="color:var(--sign);font-size:15px">네이버 지도에서 확인</a></div>
+      <div class="acts" style="margin-top:10px;align-items:center"><button class="btn main" id="route" type="button">거리 다시 계산</button><span class="note" style="margin:0">출발지와 도착지를 넣으면 거리가 자동으로 계산됩니다.</span></div>
       <p class="note" id="routeSt" aria-live="polite"></p>
       <div class="grid" style="margin-top:8px">
         <label for="dist">편도 거리<div class="in"><input id="dist" type="number" inputmode="decimal" min="0" step="0.1"><span>km</span></div></label>
@@ -203,7 +203,7 @@ function fill(){
   renderTolls();afterRenderTolls();
   document.querySelectorAll('#clsSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===(st.cls||'car'))));
   $('fuelSeg').innerHTML=FUELS.map(f=>`<button type="button" data-f="${f.id}" aria-pressed="${f.id===st.fuel}">${f.name}</button>`).join('');
-  const f=FUELS.find(x=>x.id===st.fuel);$('effU').textContent=f.eu;$('effV').textContent=f.eff;$('from').value=st.from||'';$('to').value=st.to||'';naverLink();$('priceU').textContent=f.pu;
+  const f=FUELS.find(x=>x.id===st.fuel);$('effU').textContent=f.eu;$('effV').textContent=f.eff;$('from').value=st.from||'';$('to').value=st.to||'';$('priceU').textContent=f.pu;
 }
 function calc(s){
   s=norm(s);
@@ -243,16 +243,15 @@ function render(){
 }
 const GKEY='dispatchfee.geo.v1';let GEO=load(GKEY,{});if(typeof GEO!=='object'||!GEO)GEO={};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function naverLink(){const q=(st.to||'').trim();$('naver').href=q?'https://map.naver.com/p/search/'+encodeURIComponent(q):'https://map.naver.com'}
 async function geocode(q){
   const k=q.trim();if(GEO[k])return GEO[k];
   const u='https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=kr&limit=1&accept-language=ko&q='+encodeURIComponent(k);
   const r=await fetch(u);if(!r.ok)throw new Error('geo');const d=await r.json();if(!d.length)return null;
   const g={lat:+d[0].lat,lon:+d[0].lon,name:String(d[0].name||d[0].display_name||k).split(',')[0]};GEO[k]=g;store(GKEY,GEO);return g;
 }
-let routing=false;
+let routing=false,again=false;
 async function route(){
-  if(routing)return;const a=(st.from||'').trim(),b=(st.to||'').trim();
+  if(routing){again=true;return}const a=(st.from||'').trim(),b=(st.to||'').trim();
   if(!a||!b){$('routeSt').textContent='출발지와 도착지를 모두 넣어 주세요.';return}
   routing=true;$('route').disabled=true;$('routeSt').textContent='거리를 계산하는 중…';
   try{
@@ -263,9 +262,9 @@ async function route(){
     const d=await r.json();if(!d.routes||!d.routes.length){$('routeSt').textContent='두 곳 사이의 자동차 길을 찾지 못했습니다. 거리를 직접 넣어 주세요.';return}
     const km=Math.round(d.routes[0].distance/100)/10,min=Math.round(d.routes[0].duration/60);
     st.dist=km;$('dist').value=km;render();
-    $('routeSt').textContent=`자동: ${a} → ${b} 편도 ${km}km, 약 ${min}분 (OpenStreetMap 길 기준). 네이버 지도 길찾기 거리와 조금 다를 수 있으니, 다르면 거리를 고쳐 넣으세요.`;
+    $('routeSt').textContent=`자동: ${a} → ${b} 편도 ${km}km, 약 ${min}분 (자동차 도로 기준). 필요하면 편도 거리를 직접 고칠 수 있습니다.`;
   }catch(e){$('routeSt').textContent='자동 거리 계산을 할 수 없습니다. 인터넷 연결을 확인하거나 거리를 직접 넣어 주세요.'}
-  finally{routing=false;$('route').disabled=false}
+  finally{routing=false;$('route').disabled=false;if(again){again=false;route()}}
 }
 let TG=null;
 const tgNorm=v=>String(v||'').replace(/\s+/g,'').replace(/(톨게이트|요금소|영업소|TG|IC|나들목)$/i,'');
@@ -309,8 +308,9 @@ $('tolls').addEventListener('input',e=>{const el=e.target;if(!el.dataset.f)retur
 $('clsSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.cls=b.dataset.c;document.querySelectorAll('#clsSeg button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));tollAll(false);render()});
 $('tolls').addEventListener('click',e=>{const au=e.target.closest('[data-auto]');if(au){tollAuto(+au.dataset.auto,true);render();return}const b=e.target.closest('[data-rm]');if(!b)return;st.tolls.splice(+b.dataset.rm,1);renderTolls();afterRenderTolls();render()});
 $('addToll').addEventListener('click',()=>{st.tolls.push({from:'',to:'',amt:'',manual:false});renderTolls();afterRenderTolls();render();$('tf'+(st.tolls.length-1)).focus()});
-$('from').addEventListener('input',e=>{st.from=e.target.value;naverLink();store(KEY,st)});
-$('to').addEventListener('input',e=>{st.to=e.target.value;naverLink();store(KEY,st)});
+$('from').addEventListener('input',e=>{st.from=e.target.value;store(KEY,st)});
+$('to').addEventListener('input',e=>{st.to=e.target.value;store(KEY,st)});
+let lastPair='',pend;const routeSoon=()=>{clearTimeout(pend);pend=setTimeout(()=>{const k=(st.from||'').trim()+'|'+(st.to||'').trim();if(st.from&&st.to&&k!==lastPair){lastPair=k;route()}},700)};['from','to'].forEach(id=>$(id).addEventListener('change',routeSoon));
 $('route').addEventListener('click',route);
 ['from','to'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();route()}}));
 $('fuelSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const f=FUELS.find(x=>x.id===b.dataset.f);st.fuel=f.id;st.eff=f.eff;st.price=f.price;fill();render()});

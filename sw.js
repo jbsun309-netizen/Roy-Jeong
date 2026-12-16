@@ -1,5 +1,5 @@
 // 오프라인에서도 열리도록 앱 파일을 저장해 둡니다. 앱을 고치면 VERSION을 올리세요.
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = 'baechabi-' + VERSION;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './tolls.json'];
 
